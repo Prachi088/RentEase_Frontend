@@ -16,32 +16,32 @@ export const HowItWorksPage: React.FC = () => {
   const renterSteps = [
     {
       step: '01',
-      title: 'Discover Verified Assets',
-      desc: 'Browse hundreds of residential apartments, self-drive vehicles, offices, and wedding venues in Bengaluru with guaranteed authentic photos and verified title deeds.',
+      title: 'Explore the catalogue',
+      desc: 'Browse available homes, vehicles, workspaces and event venues. Listings come from the current RentEase marketplace catalogue.',
       icon: Search,
     },
     {
       step: '02',
-      title: 'Choose Lister Model with Zero Ambiguity',
-      desc: 'Select "Direct Owner" listings for zero brokerage fees or "Verified Broker" for managed assistance with platform fee capping.',
+      title: 'Review the listing details',
+      desc: 'Check the listing description, location information, features, rental price and provider details shown for each rental.',
       icon: UserCheck,
     },
     {
       step: '03',
-      title: 'Review Transparent Price Breakdown',
-      desc: 'See the exact ledger breakdown: Base rent, refundable deposit, GST, and maintenance before spending a single rupee. No surprises at the door.',
+      title: 'Send a booking request',
+      desc: 'Choose your dates and submit a request. The provider reviews it, and the request remains pending until they respond.',
       icon: CreditCard,
     },
     {
       step: '04',
-      title: 'Digital Agreement & Escrow Payment',
-      desc: 'Digitally e-sign standardized tenancy contracts and pay through 256-bit SSL encrypted escrow. Landlord receives funds only after verified handover.',
+      title: 'Track the response',
+      desc: 'See the booking status in your customer dashboard. Payment processing and digital agreements are not currently available in the app.',
       icon: Lock,
     },
     {
       step: '05',
-      title: 'Check-in & Deposit Protection',
-      desc: 'Complete digital condition checklist at handover. Your security deposit is backed by the RentEase Mediation Desk upon departure.',
+      title: 'Coordinate your next steps',
+      desc: 'If a provider accepts your request, follow the instructions shown in your booking details to coordinate directly.',
       icon: Key,
     },
   ];

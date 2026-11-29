@@ -7,13 +7,13 @@ export const SafetyPage: React.FC = () => {
       <div className="mx-auto max-w-4xl space-y-10">
         <div className="text-center space-y-3">
           <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300">
-            <ShieldCheck className="h-4 w-4" /> RentEase Trust Matrix
+            <ShieldCheck className="h-4 w-4" /> Browse with care
           </div>
           <h1 className="font-display text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">
-            Safety & Verification Standards
+            Safety information
           </h1>
           <p className="text-xs text-slate-500 dark:text-slate-400 max-w-xl mx-auto">
-            Our comprehensive 3-tier inspection protocol safeguards every rental transaction against fraud, duplicate listings, and unfair deposit withholdings.
+            Review listing details and confirm important terms with the provider before making arrangements. Automated identity checks, escrow, and dispute mediation are not currently available in this app.
           </p>
         </div>
 
@@ -24,10 +24,10 @@ export const SafetyPage: React.FC = () => {
               <UserCheck className="h-5 w-5" />
             </div>
             <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Tier 1: Identity & KYC
+              Keep your account secure
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Every host and renter must complete instant government biometric verification (Aadhaar, Driving License, or Passport) before listing or booking.
+              Use a unique password and sign out on shared devices. The account page shows the profile details currently associated with your sign-in.
             </p>
           </div>
 
@@ -36,10 +36,10 @@ export const SafetyPage: React.FC = () => {
               <FileCheck className="h-5 w-5" />
             </div>
             <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Tier 2: Title & RC Deed
+              Review the listing carefully
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Properties require recent Khata/Tax receipts or registered sale deeds. Vehicles require valid Commercial RC and active Comprehensive Insurance policies.
+              Confirm address, features, availability, rental period and deposit amount with the provider before you commit to a booking.
             </p>
           </div>
 
@@ -48,10 +48,10 @@ export const SafetyPage: React.FC = () => {
               <Scale className="h-5 w-5" />
             </div>
             <h3 className="font-bold text-slate-900 dark:text-white text-base">
-              Tier 3: Escrow & Mediation
+              Payments and agreements
             </h3>
             <p className="text-xs text-slate-500 leading-relaxed">
-              Security deposits remain safely locked in escrow until move-out inspection. Any dispute is independently audited by our Trust & Resolution Desk.
+              RentEase does not currently process payments, hold deposits in escrow, or generate signed agreements. Do not treat an in-app booking request as a completed rental contract.
             </p>
           </div>
         </div>
@@ -59,25 +59,25 @@ export const SafetyPage: React.FC = () => {
         {/* Protection Checklist */}
         <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 space-y-4">
           <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white">
-            Consumer Rights & Zero-Spam Guarantee
+            Before you book
           </h3>
           <div className="space-y-2.5 text-xs text-slate-600 dark:text-slate-300">
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
               <span>
-                <strong>No Phone Spam:</strong> Your direct phone number is never broadcast publicly. Communication is mediated securely until booking confirmation.
+                Check who you are communicating with and avoid sharing sensitive identity or payment information before verifying the arrangement.
               </span>
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
               <span>
-                <strong>Strict Lister Classification:</strong> Brokers caught claiming to be "Direct Owners" to evade zero-brokerage rules face instant permanent ban.
+                The owner or broker label reflects the information attached to the listing; verify provider identity independently.
               </span>
             </div>
             <div className="flex items-start gap-2.5">
               <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0 mt-0.5" />
               <span>
-                <strong>Instant Cancellation Window:</strong> Free 24-hour cancellation on long-term residential leases before move-in date.
+                Cancellation terms may depend on the booking and provider. Confirm them before sending a request.
               </span>
             </div>
           </div>

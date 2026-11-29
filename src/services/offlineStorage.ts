@@ -1,6 +1,4 @@
 import { AnyListing, Booking } from '../types';
-import { MOCK_LISTINGS } from '../data/mockListings';
-import { MOCK_BOOKINGS } from '../data/mockBookings';
 
 const KEYS = {
   LISTINGS: 'rentease_cached_listings',
@@ -32,7 +30,7 @@ export class OfflineStorage {
         );
         localStorage.setItem(KEYS.LISTINGS, JSON.stringify(cleaned));
       } else {
-        localStorage.setItem(KEYS.LISTINGS, JSON.stringify(MOCK_LISTINGS));
+        localStorage.setItem(KEYS.LISTINGS, JSON.stringify([]));
       }
 
       const storedBookings = localStorage.getItem(KEYS.BOOKINGS);
@@ -41,7 +39,7 @@ export class OfflineStorage {
         const cleanedB = parsedB.filter((b) => !b.id.startsWith('bk_0') && !b.id.startsWith('book_'));
         localStorage.setItem(KEYS.BOOKINGS, JSON.stringify(cleanedB));
       } else {
-        localStorage.setItem(KEYS.BOOKINGS, JSON.stringify(MOCK_BOOKINGS));
+        localStorage.setItem(KEYS.BOOKINGS, JSON.stringify([]));
       }
     } catch (e) {
       console.warn('LocalStorage not accessible for cache init', e);

@@ -14,19 +14,20 @@ import {
   X,
   ChevronDown,
 } from 'lucide-react';
-import { LAUNCH_CITY } from '../constants';
 
 export const SearchPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [allListings, setAllListings] = useState<AnyListing[]>([]);
+  const [loadError, setLoadError] = useState('');
   const [viewMode, setViewMode] = useState<'grid' | 'split'>('grid');
   const [sortBy, setSortBy] = useState<'RECOMMENDED' | 'PRICE_ASC' | 'PRICE_DESC' | 'RATING'>('RECOMMENDED');
   const [isMobileFiltersOpen, setIsMobileFiltersOpen] = useState(false);
 
   // Initialize filter state from URL
   const initialFilters: SearchFiltersState = {
-    city: LAUNCH_CITY,
+    city: searchParams.get('city') || '',
     category: (searchParams.get('category') as RentalCategory | 'ALL') || 'ALL',
+    vehType: (searchParams.get('subCategory') as SearchFiltersState['vehType']) || 'ALL',
     locality: searchParams.get('locality') || undefined,
     listerType: (searchParams.get('listerType') as any) || 'ALL',
     keyword: searchParams.get('q') || '',
@@ -38,8 +39,9 @@ export const SearchPage: React.FC = () => {
   // Sync with URL params on param change
   useEffect(() => {
     setFilters({
-      city: LAUNCH_CITY,
+      city: searchParams.get('city') || '',
       category: (searchParams.get('category') as RentalCategory | 'ALL') || 'ALL',
+      vehType: (searchParams.get('subCategory') as SearchFiltersState['vehType']) || 'ALL',
       locality: searchParams.get('locality') || undefined,
       listerType: (searchParams.get('listerType') as any) || 'ALL',
       keyword: searchParams.get('q') || '',
@@ -49,13 +51,17 @@ export const SearchPage: React.FC = () => {
 
   useEffect(() => {
     const fetchListings = async () => {
-      const res = await listingService.getListings();
+      const res = await listingService.getListings(filters);
       if (res.success && res.data) {
         setAllListings(res.data);
+        setLoadError('');
+      } else {
+        setAllListings([]);
+        setLoadError(res.message || 'Listings could not be loaded. Please try again.');
       }
     };
     fetchListings();
-  }, []);
+  }, [filters]);
 
   // Filter listings
   const filteredListings = useMemo(() => {
@@ -107,7 +113,7 @@ export const SearchPage: React.FC = () => {
 
   const handleResetFilters = () => {
     setFilters({
-      city: LAUNCH_CITY,
+      city: '',
       category: 'ALL',
       listerType: 'ALL',
       verifiedOnly: false,
@@ -192,7 +198,7 @@ export const SearchPage: React.FC = () => {
         {/* Active Filter Chips */}
         <div className="mx-auto mt-2 flex max-w-7xl flex-wrap items-center gap-1.5 text-xs">
           <span className="text-[11px] font-semibold text-slate-400">
-            {sortedListings.length} results in {LAUNCH_CITY}:
+            {sortedListings.length} {filters.city ? `results in ${filters.city}` : 'matching rentals'}:
           </span>
 
           {filters.category && filters.category !== 'ALL' && (
@@ -272,10 +278,10 @@ export const SearchPage: React.FC = () => {
                 {sortedListings.length === 0 ? (
                   <div className="rounded-2xl border border-slate-200 bg-white p-16 text-center dark:border-slate-800 dark:bg-slate-900">
                     <h3 className="font-display text-lg font-bold text-slate-800 dark:text-white">
-                      No matching listings found
+                      {loadError ? 'Could not load listings' : 'No matching listings found'}
                     </h3>
                     <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-                      Try relaxing some of your filters or switching to another locality in {LAUNCH_CITY}.
+                      {loadError || `Try relaxing your filters or searching a different city.`}
                     </p>
                     <button
                       onClick={handleResetFilters}

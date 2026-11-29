@@ -15,7 +15,8 @@ export type ListingStatus =
   | 'ACTIVE' 
   | 'REJECTED' 
   | 'SUSPENDED' 
-  | 'TEMPORARILY_UNAVAILABLE';
+  | 'TEMPORARILY_UNAVAILABLE'
+  | 'ARCHIVED';
 
 export type BookingStatus =
   | 'REQUESTED'
@@ -24,6 +25,7 @@ export type BookingStatus =
   | 'ACTIVE'
   | 'COMPLETED'
   | 'CANCELLED'
+  | 'REJECTED'
   | 'REFUND_PENDING'
   | 'REFUNDED'
   | 'DISPUTED';
@@ -117,6 +119,7 @@ export interface VehicleListing extends BaseListing {
   transmission: 'AUTOMATIC' | 'MANUAL';
   fuelType: 'PETROL' | 'DIESEL' | 'ELECTRIC' | 'HYBRID';
   seats: number;
+  amenities?: string[];
   mileageLimitKmPerDay?: number;
   deliveryAvailable: boolean;
   helmetIncluded?: boolean;
@@ -190,6 +193,9 @@ export interface PaymentRecord {
   status: PaymentStatus;
   receiptUrl?: string;
   refundAmount?: number;
+  depositHeld?: number;
+  totalPaid?: number;
+  method?: string;
 }
 
 export interface Review {
@@ -241,6 +247,10 @@ export interface VerificationItem {
   status: VerificationStatus;
   lastUpdated: string;
   notes?: string;
+  listingId?: string;
+  listingTitle?: string;
+  listerName?: string;
+  documentType?: string;
 }
 
 export interface NotificationItem {
@@ -282,6 +292,7 @@ export interface SearchFiltersState {
   category: RentalCategory | 'ALL';
   locality?: string;
   keyword?: string;
+  searchQuery?: string;
   minPrice?: number;
   maxPrice?: number;
   listerType?: 'ALL' | 'OWNER' | 'BROKER';

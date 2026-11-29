@@ -21,9 +21,10 @@ class ApiClient {
     options: RequestInit = {}
   ): Promise<ApiResponse<T>> {
     const token = this.getAuthToken();
+    const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
       Accept: 'application/json',
+      ...(!isFormData ? { 'Content-Type': 'application/json' } : {}),
       ...(options.headers as Record<string, string>),
     };
 
@@ -39,21 +40,16 @@ class ApiClient {
         headers,
       });
 
-      const data = await response.json();
+      const text = await response.text();
+      const data = text ? JSON.parse(text) : null;
 
       if (!response.ok) {
-        throw new Error(data.message || `API Error: ${response.statusText}`);
+        throw new Error(data?.message || `API Error: ${response.statusText}`);
       }
 
       return data as ApiResponse<T>;
     } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : 'Network communication error';
-      // In development / demo when backend is not actively running, this allows mock fallback
-      return {
-        success: false,
-        message: errorMessage,
-        data: null as unknown as T,
-      };
+      throw error instanceof Error ? error : new Error('Network communication error');
     }
   }
 
@@ -81,9 +77,20 @@ class ApiClient {
     });
   }
 
+  public postForm<T>(endpoint: string, body: FormData): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: 'POST', body });
+  }
+
   public put<T>(endpoint: string, body?: unknown): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, {
       method: 'PUT',
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  }
+
+  public patch<T>(endpoint: string, body?: unknown): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, {
+      method: 'PATCH',
       body: body ? JSON.stringify(body) : undefined,
     });
   }

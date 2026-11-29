@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom';
 import { AnyListing } from '../../types';
 import { useWishlist } from '../../store/wishlistContext';
 import { useCompare } from '../../store/compareContext';
+import { useAuth } from '../../store/authContext';
 import { RatingStars, TrustBadge, OwnerBrokerBadge } from '../common/TrustBadge';
-import { Heart, MapPin, Scale, Check } from 'lucide-react';
+import { Heart, MapPin, Scale, Check, Image as ImageIcon, MessageCircle } from 'lucide-react';
 
 export const ListingCard: React.FC<{ listing: AnyListing }> = ({ listing }) => {
   const { isWishlisted, toggleWishlist } = useWishlist();
   const { isInCompare, addToCompare, removeFromCompare } = useCompare();
+  const { isAuthenticated, user } = useAuth();
 
   const wishlisted = isWishlisted(listing.id);
   const inCompare = isInCompare(listing.id);
@@ -88,16 +90,16 @@ export const ListingCard: React.FC<{ listing: AnyListing }> = ({ listing }) => {
   };
 
   return (
-    <div className="group relative flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs transition-all duration-200 hover:-translate-y-1 hover:border-slate-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
+    <div className="group relative flex flex-col overflow-hidden rounded-[22px] border border-[#e6e2d8] bg-white shadow-[0_8px_25px_-22px_rgba(36,74,58,.45)] transition-all duration-200 hover:-translate-y-1 hover:border-[#c7cdbd] hover:shadow-[0_18px_32px_-24px_rgba(36,74,58,.5)] dark:border-slate-800 dark:bg-slate-900 dark:hover:border-slate-700">
       {/* Image Thumbnail Container */}
       <div className="relative aspect-16/10 w-full overflow-hidden bg-slate-100 dark:bg-slate-800">
-        <Link to={`/listing/${listing.id}`}>
-          <img
-            src={listing.images[0] || 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&auto=format&fit=crop&q=80'}
+        <Link to={`/listing/${listing.id}`} className="block h-full">
+          {listing.images[0] ? <img
+            src={listing.images[0]}
             alt={listing.title}
             className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-103"
             loading="lazy"
-          />
+          /> : <div className="flex h-full min-h-40 flex-col items-center justify-center gap-2 bg-[#eeeae0] text-[#898a80] dark:bg-slate-800 dark:text-slate-400"><ImageIcon className="h-8 w-8"/><span className="text-xs">Photo not provided</span></div>}
         </Link>
 
         {/* Top Floating Badges */}
@@ -108,6 +110,7 @@ export const ListingCard: React.FC<{ listing: AnyListing }> = ({ listing }) => {
 
         {/* Top Right Wishlist & Compare Buttons */}
         <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
+          {listing.listerId && listing.listerId !== user?.id && <Link to={isAuthenticated ? `/messages?brokerId=${encodeURIComponent(listing.listerId)}&listingId=${encodeURIComponent(listing.id)}` : `/login?next=${encodeURIComponent(`/messages?brokerId=${listing.listerId}&listingId=${listing.id}`)}`} onClick={e => e.stopPropagation()} aria-label={`Message broker about ${listing.title}`} title="Message broker about this listing" className="flex h-8 w-8 items-center justify-center rounded-full bg-white/90 text-[#244a3a] shadow-sm transition hover:bg-[#244a3a] hover:text-white dark:bg-slate-900/90 dark:text-[#d9e2cb]"><MessageCircle className="h-4 w-4" /></Link>}
           {/* Quick Compare button */}
           <button
             onClick={handleCompareClick}
@@ -151,16 +154,16 @@ export const ListingCard: React.FC<{ listing: AnyListing }> = ({ listing }) => {
       <div className="flex flex-1 flex-col p-4">
         {/* Rating and Locality */}
         <div className="flex items-center justify-between text-xs">
-          <div className="flex items-center gap-1 text-slate-500 dark:text-slate-400">
-            <MapPin className="h-3.5 w-3.5 text-indigo-500 shrink-0" />
-            <span className="truncate font-medium">{listing.location.locality}, {listing.location.city}</span>
+            <div className="flex min-w-0 items-center gap-1 text-[#777970] dark:text-slate-400">
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[#78866b]" />
+            <span className="truncate font-medium">{[listing.location.locality, listing.location.city].filter(Boolean).join(', ') || 'Location not provided'}</span>
           </div>
-          <RatingStars rating={listing.rating} reviewCount={listing.reviewCount} />
+          {listing.reviewCount > 0 && <RatingStars rating={listing.rating} reviewCount={listing.reviewCount} />}
         </div>
 
         {/* Title */}
         <Link to={`/listing/${listing.id}`} className="mt-2 block">
-          <h3 className="line-clamp-1 text-sm font-bold text-slate-900 group-hover:text-indigo-600 dark:text-white dark:group-hover:text-indigo-400">
+          <h3 className="line-clamp-1 text-sm font-bold text-slate-900 group-hover:text-[#244a3a] dark:text-white dark:group-hover:text-[#b0bd9f]">
             {listing.title}
           </h3>
         </Link>
@@ -186,7 +189,7 @@ export const ListingCard: React.FC<{ listing: AnyListing }> = ({ listing }) => {
 
           <Link
             to={`/listing/${listing.id}`}
-            className="rounded-xl bg-slate-100 px-3 py-1.5 text-xs font-semibold text-slate-800 transition hover:bg-indigo-600 hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-indigo-600 dark:hover:text-white"
+            className="rounded-xl bg-[#edf1e9] px-3 py-1.5 text-xs font-semibold text-[#244a3a] transition hover:bg-[#244a3a] hover:text-white dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-[#244a3a] dark:hover:text-white"
           >
             Explore
           </Link>

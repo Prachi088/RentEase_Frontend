@@ -1,6 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { OfflineStorage } from '../services/offlineStorage';
-import { LAUNCH_CITY } from '../constants';
 
 interface OfflineContextType {
   isOnline: boolean;
@@ -31,7 +30,7 @@ export const OfflineProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [isCommandPaletteOpen, setIsCommandPaletteOpen] = useState<boolean>(false);
   const [isShortcutsModalOpen, setIsShortcutsModalOpen] = useState<boolean>(false);
-  const [selectedCity, setSelectedCity] = useState<string>(LAUNCH_CITY);
+  const [selectedCity, setSelectedCity] = useState<string>('');
 
   const effectiveOnline = realOnline && !isSimulatingOffline;
 

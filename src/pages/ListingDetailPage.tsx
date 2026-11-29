@@ -4,9 +4,11 @@ import { listingService } from '../services/listingService';
 import { aiService } from '../services/aiService';
 import { AnyListing } from '../types';
 import { useWishlist } from '../store/wishlistContext';
+import { useAuth } from '../store/authContext';
 import { useCompare } from '../store/compareContext';
 import { RatingStars, TrustBadge, OwnerBrokerBadge } from '../components/common/TrustBadge';
 import { BookingModal } from '../components/booking/BookingModal';
+import { OfflineStorage } from '../services/offlineStorage';
 import {
   MapPin,
   Heart,
@@ -36,19 +38,18 @@ import {
   Train,
   ShoppingCart,
 } from 'lucide-react';
-import { PLATFORM_FEES } from '../constants';
 
 export const ListingDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { isWishlisted, toggleWishlist } = useWishlist();
+  const { isAuthenticated } = useAuth();
   const { addToCompare, isInCompare, removeFromCompare } = useCompare();
 
   const [listing, setListing] = useState<AnyListing | null>(null);
   const [activeImageIndex, setActiveImageIndex] = useState<number>(0);
   const [isBookingModalOpen, setIsBookingModalOpen] = useState<boolean>(false);
   const [durationUnits, setDurationUnits] = useState<number>(1);
-  const [includeInsurance, setIncludeInsurance] = useState<boolean>(true);
   const [copiedLink, setCopiedLink] = useState<boolean>(false);
 
   // Groq AI Property Concierge state
@@ -62,6 +63,7 @@ export const ListingDetailPage: React.FC = () => {
       const res = await listingService.getListingById(id);
       if (res.success && res.data) {
         setListing(res.data);
+        OfflineStorage.addRecentlyViewed(res.data.id);
       }
     };
     fetchListing();
@@ -90,9 +92,7 @@ export const ListingDetailPage: React.FC = () => {
   const inCompare = isInCompare(listing.id);
 
   const basePrice = listing.price * durationUnits;
-  const addonCost = includeInsurance ? (listing.category === 'VEHICLE' ? 499 : 1200) : 0;
-  const fee = Math.round((basePrice * PLATFORM_FEES.serviceFeePercent) / 100);
-  const total = basePrice + addonCost + fee + listing.securityDeposit;
+  const total = basePrice + listing.securityDeposit;
 
   const handleShare = () => {
     navigator.clipboard.writeText(window.location.href);
@@ -147,7 +147,7 @@ export const ListingDetailPage: React.FC = () => {
                 <span>{listing.location.locality}, {listing.location.city}</span>
               </div>
               <span>•</span>
-              <RatingStars rating={listing.rating} reviewCount={listing.reviewCount} size="md" />
+              {listing.reviewCount > 0 && <RatingStars rating={listing.rating} reviewCount={listing.reviewCount} size="md" />}
               <span>•</span>
               <span className="text-slate-500">ID: {listing.id}</span>
             </div>
@@ -282,7 +282,7 @@ export const ListingDetailPage: React.FC = () => {
                     <span>Call</span>
                   </button>
                   <button
-                    onClick={() => alert(`Opening secure messenger with ${listing.listerName}`)}
+                    onClick={() => navigate(isAuthenticated ? `/messages?brokerId=${encodeURIComponent(listing.listerId)}&listingId=${encodeURIComponent(listing.id)}` : `/login?next=${encodeURIComponent(`/messages?brokerId=${listing.listerId}&listingId=${listing.id}`)}`)}
                     className="flex items-center gap-1.5 rounded-xl bg-indigo-50 px-3.5 py-2 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:text-indigo-300"
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
@@ -296,8 +296,8 @@ export const ListingDetailPage: React.FC = () => {
                   {listing.listerType === 'OWNER' ? 'Zero Commission Guarantee:' : 'Broker Compliance Notice:'}
                 </span>{' '}
                 {listing.listerType === 'OWNER'
-                  ? 'This listing is published directly by the owner. No brokerage fee is applicable under any circumstances.'
-                  : 'This broker is certified under platform standards. Standard advisory fees are governed strictly by RentEase terms.'}
+                  ? 'The listing is marked as owner-listed.'
+                  : 'The listing is marked as broker-listed. Confirm any applicable fees directly with the provider.'}
               </div>
             </div>
 
@@ -331,7 +331,11 @@ export const ListingDetailPage: React.FC = () => {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Maintenance Fee</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">₹{listing.maintenanceMonthly.toLocaleString('en-IN')}/mo</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">
+                      {listing.maintenanceMonthly != null
+                        ? `₹${listing.maintenanceMonthly.toLocaleString('en-IN')}/mo`
+                        : 'Not specified'}
+                    </p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Gated Society</span>
@@ -372,15 +376,15 @@ export const ListingDetailPage: React.FC = () => {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Daily Km Limit</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.kmIncludedDaily} km/day (Extra: ₹{listing.extraKmCharge}/km)</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.mileageLimitKmPerDay ?? 'Not specified'}{listing.mileageLimitKmPerDay ? ' km/day' : ''}</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Doorstep Delivery</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.doorstepDeliveryAvailable ? 'Available' : 'Pickup at Hub'}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.deliveryAvailable ? 'Available' : 'Not specified'}</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Insurance Status</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.insuranceIncluded ? 'Comprehensive Included' : 'Basic Third-Party'}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">Confirm with provider</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Registration Type</span>
@@ -405,11 +409,11 @@ export const ListingDetailPage: React.FC = () => {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Power Backup</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.powerBackup ? '100% DG Backup' : 'Standard'}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.amenities.includes('Power Backup') ? 'Available' : 'Not specified'}</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Lifts / Elevators</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.passengerLifts} High-speed Lifts</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.amenities.includes('Elevator') ? 'Available' : 'Not specified'}</p>
                   </div>
                 </div>
               )}
@@ -430,15 +434,15 @@ export const ListingDetailPage: React.FC = () => {
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Catering Policy</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.cateringAllowed ? 'Outside Catering Allowed' : 'In-house Chef Only'}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">Confirm with provider</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Music Curfew</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.musicCurfewTime}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">Confirm with provider</p>
                   </div>
                   <div className="rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
                     <span className="text-slate-400 font-medium">Liquor License</span>
-                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">{listing.alcoholPermitted ? 'Permitted (One-day license required)' : 'Not Allowed'}</p>
+                    <p className="mt-1 font-bold text-slate-900 dark:text-white text-sm">Confirm with provider</p>
                   </div>
                 </div>
               )}
@@ -447,10 +451,10 @@ export const ListingDetailPage: React.FC = () => {
             {/* AMENITIES */}
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white mb-4">
-                Verified Amenities & Inclusions
+                Listed Amenities
               </h3>
               <div className="flex flex-wrap gap-2">
-                {listing.amenities.map((amenity, i) => (
+                {(listing.category === 'VEHICLE' ? listing.features : listing.amenities).map((amenity, i) => (
                   <span
                     key={i}
                     className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300"
@@ -733,36 +737,11 @@ export const ListingDetailPage: React.FC = () => {
               </div>
 
               {/* Addon Protection toggle */}
-              <label className="flex items-start gap-2.5 rounded-xl border border-slate-200 p-3 dark:border-slate-800 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeInsurance}
-                  onChange={(e) => setIncludeInsurance(e.target.checked)}
-                  className="mt-0.5 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500"
-                />
-                <div className="text-xs">
-                  <span className="font-semibold text-slate-800 dark:text-slate-200">
-                    Add Assure Protection (+₹{addonCost})
-                  </span>
-                  <p className="text-[11px] text-slate-400">Zero deductions on minor wear & tear.</p>
-                </div>
-              </label>
-
               {/* Transparent Ledger */}
               <div className="space-y-2 border-t border-slate-100 pt-4 dark:border-slate-800 text-xs">
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Base Rent ({durationUnits} × ₹{listing.price.toLocaleString('en-IN')})</span>
                   <span>₹{basePrice.toLocaleString('en-IN')}</span>
-                </div>
-                {includeInsurance && (
-                  <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                    <span>Assure Protection Plan</span>
-                    <span>₹{addonCost.toLocaleString('en-IN')}</span>
-                  </div>
-                )}
-                <div className="flex justify-between text-slate-600 dark:text-slate-400">
-                  <span>Platform Fee ({PLATFORM_FEES.serviceFeePercent}%)</span>
-                  <span>₹{fee.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between text-slate-600 dark:text-slate-400">
                   <span>Refundable Security Deposit</span>
@@ -772,7 +751,7 @@ export const ListingDetailPage: React.FC = () => {
                 </div>
 
                 <div className="border-t border-slate-200 pt-3 flex justify-between items-baseline dark:border-slate-700">
-                  <span className="text-sm font-bold text-slate-900 dark:text-white">Total Escrow</span>
+                  <span className="text-sm font-bold text-slate-900 dark:text-white">Estimated total</span>
                   <span className="font-display text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">
                     ₹{total.toLocaleString('en-IN')}
                   </span>
@@ -784,12 +763,12 @@ export const ListingDetailPage: React.FC = () => {
                 onClick={() => setIsBookingModalOpen(true)}
                 className="w-full rounded-2xl bg-indigo-600 py-3.5 text-sm font-bold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700 transition active:scale-98 flex items-center justify-center gap-2"
               >
-                <span>Reserve & Initiate Agreement</span>
+                <span>Request to book</span>
                 <CheckCircle2 className="h-4 w-4" />
               </button>
 
               <div className="text-center text-[11px] text-slate-400">
-                🔒 Security deposit held in escrow. Zero brokerage.
+                No payment is collected until the provider reviews your request.
               </div>
             </div>
           </div>

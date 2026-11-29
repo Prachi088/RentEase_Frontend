@@ -33,7 +33,7 @@ export const TrustBadge: React.FC<{ isVerified: boolean; text?: string; compact?
   if (compact) {
     return isVerified ? (
       <span
-        title="RentEase Verified Property/Asset: Government identity and physical documentation verified"
+        title="This listing is marked as verified in RentEase listing data"
         className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400 border border-emerald-200/60 dark:border-emerald-800/40"
       >
         <ShieldCheck className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
@@ -41,7 +41,7 @@ export const TrustBadge: React.FC<{ isVerified: boolean; text?: string; compact?
       </span>
     ) : (
       <span
-        title="Pending Platform Verification"
+        title="Listing verification is not indicated"
         className="inline-flex items-center gap-0.5 rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-400"
       >
         <ShieldAlert className="h-3 w-3 text-slate-400" />

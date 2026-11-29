@@ -2,14 +2,70 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+@theme {
+  --color-indigo-50: #edf2ec;
+  --color-indigo-100: #dce7dd;
+  --color-indigo-200: #c2d2c6;
+  --color-indigo-300: #a3bba9;
+  --color-indigo-400: #78866b;
+  --color-indigo-500: #52705d;
+  --color-indigo-600: #244a3a;
+  --color-indigo-700: #1f4032;
+  --color-indigo-800: #193629;
+  --color-indigo-900: #152d23;
+  --color-indigo-950: #0d1d16;
+  --color-blue-50: #f1f5f3;
+  --color-blue-100: #e1ebe7;
+  --color-blue-200: #c3d7d0;
+  --color-blue-300: #9ebdb2;
+  --color-blue-400: #789f91;
+  --color-blue-500: #5f8476;
+  --color-blue-600: #4a6c60;
+  --color-blue-700: #3c594f;
+  --color-blue-800: #324940;
+  --color-blue-900: #2a3d36;
+  --color-blue-950: #182720;
+  --color-slate-50: #faf9f5;
+  --color-slate-100: #f2f0e9;
+  --color-slate-200: #e6e3d9;
+  --color-slate-300: #d4d0c3;
+  --color-slate-400: #a8a596;
+  --color-slate-500: #7a7a6d;
+  --color-slate-600: #62645a;
+  --color-slate-700: #484d44;
+  --color-slate-800: #343b34;
+  --color-slate-900: #252d27;
+  --color-slate-950: #171e19;
+}
+
 @layer base {
+  :root {
+    --rentease-forest: #244a3a;
+    --rentease-olive: #78866b;
+    --rentease-ivory: #f8f6f0;
+    --rentease-cream: #efece3;
+    --rentease-terracotta: #c87959;
+    --rentease-beige: #d9cbb8;
+    --rentease-charcoal: #292c29;
+    --rentease-muted: #777970;
+  }
   body {
     font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #f8f6f0;
+    color: #292c29;
   }
   h1, h2, h3, h4, .font-display {
     font-family: 'Outfit', 'Plus Jakarta Sans', sans-serif;
   }
 }
+
+::selection {
+  background: #d9cbb8;
+  color: #244a3a;
+}
+
+button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #78866b; outline-offset: 2px; }
 
 /* Custom modern scrollbar */
 ::-webkit-scrollbar {
