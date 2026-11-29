@@ -20,17 +20,23 @@ import {
   ArrowRight,
   User,
 } from 'lucide-react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 
-export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 'bookings' }) => {
+export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initialTab = 'overview' }) => {
   const { user } = useAuth();
   const { wishlistIds } = useWishlist();
+  const [searchParams] = useSearchParams();
+  const requestedTab = searchParams.get('tab');
 
-  const [activeTab, setActiveTab] = useState<string>(initialTab);
+  const [activeTab, setActiveTab] = useState<string>(requestedTab === 'wishlist' ? 'wishlist' : initialTab);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [wishlistListings, setWishlistListings] = useState<AnyListing[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
   const [selectedBookingForReceipt, setSelectedBookingForReceipt] = useState<Booking | null>(null);
+
+  useEffect(() => {
+    if (requestedTab === 'wishlist') setActiveTab('wishlist');
+  }, [requestedTab]);
 
   useEffect(() => {
     if (!user) return;
@@ -100,16 +106,22 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
   return (
     <div className="min-h-screen bg-slate-50/50 dark:bg-slate-950 py-8 px-4 sm:px-6 lg:px-8 transition-colors">
       <div className="mx-auto max-w-7xl">
+        <div className="grid gap-6 lg:grid-cols-[210px_minmax(0,1fr)]">
+        <aside className="h-fit rounded-2xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900 lg:sticky lg:top-24">
+          <p className="px-3 pb-2 pt-1 text-[10px] font-bold uppercase tracking-[.16em] text-[#92958a]">Your space</p>
+          <nav className="grid grid-cols-2 gap-1 lg:grid-cols-1">
+            {[{ id: 'bookings', label: 'Overview', icon: Calendar }, { id: 'bookings', label: 'My Bookings', icon: Clock }, { id: 'wishlist', label: 'Favourites', icon: Heart }, { id: 'payments', label: 'Payments', icon: CreditCard }, { id: 'documents', label: 'Agreements', icon: FileText }, { id: 'profile', label: 'My Profile', icon: User }].map(({ id, label, icon: Icon }) => <button key={label} onClick={() => setActiveTab(id === 'bookings' ? 'bookings' : id)} className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-left text-xs font-semibold transition ${activeTab === id ? 'bg-[#edf1e9] text-[#244a3a]' : 'text-slate-600 hover:bg-[#f8f6f0] dark:text-slate-300'}`}><Icon className="h-4 w-4"/>{label}</button>)}
+            <Link to="/search" className="flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-semibold text-slate-600 transition hover:bg-[#f8f6f0] dark:text-slate-300"><ArrowRight className="h-4 w-4"/>Explore Rentals</Link>
+          </nav>
+        </aside>
+        <main className="min-w-0">
         {/* Profile Banner */}
         <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900 mb-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-4">
-              <img
-                src={user.avatarUrl}
-                alt={user.name}
-                className="h-16 w-16 rounded-2xl object-cover ring-2 ring-indigo-500/20"
-              />
+              {user.avatarUrl ? <img src={user.avatarUrl} alt={user.name} className="h-16 w-16 rounded-2xl object-cover ring-2 ring-indigo-500/20" /> : <div className="grid h-16 w-16 place-items-center rounded-2xl bg-[#244a3a] font-display text-2xl font-semibold text-white">{user.name?.charAt(0).toUpperCase() || 'R'}</div>}
               <div>
+                <p className="mb-1 text-xs font-bold uppercase tracking-[.16em] text-[#78866b]">Welcome back</p>
                 <div className="flex items-center gap-2">
                   <h1 className="font-display text-2xl font-bold text-slate-900 dark:text-white">
                     {user.name}
@@ -120,9 +132,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
                 </div>
                 <div className="flex flex-wrap items-center gap-3 text-xs text-slate-500 dark:text-slate-400 mt-1">
                   <span>{user.email}</span>
-                  <span>•</span>
-                  <span>{user.phone}</span>
-                  <span>•</span>
+                  {user.phone && <><span>•</span><span>{user.phone}</span><span>•</span></>}
                   <span className="flex items-center gap-1 text-emerald-600 font-medium">
                     <ShieldCheck className="h-3.5 w-3.5" /> Account registered
                   </span>
@@ -131,13 +141,15 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
             </div>
 
             {/* Quick stats */}
-            <div className="flex items-center gap-4 text-xs">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+              <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800"><span className="text-slate-400 font-medium">Total Bookings</span><p className="font-display text-lg font-bold text-slate-900 dark:text-white">{bookings.length}</p></div>
               <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800">
-                <span className="text-slate-400 font-medium">Active Rentals</span>
+                <span className="text-slate-400 font-medium">Upcoming</span>
                 <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
-                  {bookings.filter((b) => b.status === 'CONFIRMED').length}
+                  {bookings.filter((b) => b.status === 'CONFIRMED' || b.status === 'ACTIVE').length}
                 </p>
               </div>
+              <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800"><span className="text-slate-400 font-medium">Pending</span><p className="font-display text-lg font-bold text-slate-900 dark:text-white">{bookings.filter((b) => b.status === 'PENDING' || b.status === 'REQUESTED').length}</p></div>
               <div className="rounded-xl bg-slate-50 p-3 text-center dark:bg-slate-800">
                 <span className="text-slate-400 font-medium">Saved Items</span>
                 <p className="font-display text-lg font-bold text-slate-900 dark:text-white">
@@ -151,7 +163,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
         {/* Dashboard Tabs */}
         <div className="flex border-b border-slate-200 dark:border-slate-800 text-xs font-semibold space-x-2 sm:space-x-4 mb-6 overflow-x-auto">
           {[
-            { id: 'bookings', label: 'My Bookings', icon: Calendar, count: bookings.length },
+            { id: 'bookings', label: 'Overview & Bookings', icon: Calendar, count: bookings.length },
             { id: 'wishlist', label: 'Saved Wishlist', icon: Heart, count: wishlistListings.length },
             { id: 'payments', label: 'Payments', icon: CreditCard, count: payments.length },
             { id: 'documents', label: 'Agreements', icon: FileText },
@@ -181,7 +193,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
         </div>
 
         {/* TAB 1: MY BOOKINGS */}
-        {activeTab === 'bookings' && (
+        {(activeTab === 'bookings' || activeTab === 'overview') && (
           <div className="space-y-4">
             {bookings.length === 0 ? (
               <div className="rounded-2xl border border-slate-200 bg-white p-12 text-center dark:border-slate-800 dark:bg-slate-900">
@@ -204,7 +216,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
               bookings.map((booking) => {
                 const isConfirmed = booking.status === 'CONFIRMED';
                 const isCompleted = booking.status === 'COMPLETED';
-                const isCancelled = booking.status === 'CANCELLED';
+                const isPending = booking.status === 'PENDING' || booking.status === 'REQUESTED';
 
                 return (
                   <div
@@ -212,19 +224,17 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
                     className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                   >
                     <div className="flex items-start gap-4">
-                      <img
-                        src={booking.listingImage}
-                        alt={booking.listingTitle}
-                        className="h-20 w-24 rounded-xl object-cover shrink-0"
-                      />
+                      {booking.listingImage ? <img src={booking.listingImage} alt={booking.listingTitle} className="h-20 w-24 rounded-xl object-cover shrink-0" /> : <div className="grid h-20 w-24 shrink-0 place-items-center rounded-xl bg-[#efece3] text-xs text-[#777970]">No photo</div>}
                       <div className="space-y-1">
                         <div className="flex items-center gap-2">
                           <span
                             className={`rounded px-2 py-0.5 text-[10px] font-bold uppercase ${
                               isConfirmed
                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
-                                : isCompleted
-                                ? 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                : isPending
+                                ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
+                                : isCompleted || booking.status === 'CANCELLED'
+                                ? 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                                 : 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300'
                             }`}
                           >
@@ -246,7 +256,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
                         </div>
 
                         <div className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                          Total Paid: ₹{booking.totalAmount.toLocaleString('en-IN')} (Security Deposit: ₹{booking.securityDeposit.toLocaleString('en-IN')})
+                          Estimated total: ₹{booking.totalAmount.toLocaleString('en-IN')} · Deposit stated by provider: ₹{booking.securityDeposit.toLocaleString('en-IN')}
                         </div>
                       </div>
                     </div>
@@ -360,44 +370,19 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
           <div className="space-y-4">
             <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs dark:border-slate-800 dark:bg-slate-900">
               <h3 className="font-display text-lg font-bold text-slate-900 dark:text-white mb-2">
-                Digital Rental Agreements
+                Rental agreements
               </h3>
               <p className="text-xs text-slate-500 mb-4">
                 Digital agreements are not currently configured. Confirm any agreement directly with the provider.
               </p>
 
-              <div className="space-y-3 text-xs">
-                {bookings.map((b) => (
-                  <div
-                    key={b.id}
-                    className="flex items-center justify-between p-3.5 rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60"
-                  >
-                    <div className="flex items-center gap-3">
-                      <FileText className="h-5 w-5 text-indigo-600 dark:text-indigo-400" />
-                      <div>
-                        <div className="font-bold text-slate-900 dark:text-white">
-                          Rental Agreement — {b.listingTitle}
-                        </div>
-                        <div className="text-slate-400 text-[11px]">
-                          E-Signed by {b.customerName} & {b.providerName} • ID: {b.id}
-                        </div>
-                      </div>
-                    </div>
-
-                    <button
-                      disabled
-                      className="flex items-center gap-1.5 rounded-lg bg-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-600"
-                    >
-                      <Download className="h-3.5 w-3.5" />
-                      <span>Unavailable</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
+              <div className="rounded-xl bg-[#f8f6f0] p-4 text-sm text-slate-600">Digital agreement creation and e-signing are not available yet. Confirm any rental contract directly with the provider before paying or moving in.</div>
             </div>
           </div>
         )}
-      </div>
+        {activeTab === 'profile' && <section className="rounded-2xl border border-slate-200 bg-white p-6 dark:border-slate-800 dark:bg-slate-900"><p className="text-xs font-bold uppercase tracking-wider text-[#78866b]">Account details</p><h2 className="mt-2 font-display text-2xl font-semibold text-slate-900 dark:text-white">{user.name}</h2><dl className="mt-5 grid gap-4 sm:grid-cols-2"><div><dt className="text-xs text-slate-500">Email</dt><dd className="mt-1 text-sm font-medium">{user.email}</dd></div><div><dt className="text-xs text-slate-500">Phone</dt><dd className="mt-1 text-sm font-medium">{user.phone || 'Not provided'}</dd></div><div><dt className="text-xs text-slate-500">Account role</dt><dd className="mt-1 text-sm font-medium">Customer</dd></div></dl></section>}
+        </main>
+        </div>
 
       {/* RECEIPT MODAL */}
       {selectedBookingForReceipt && (
@@ -443,7 +428,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
                   <span>₹{selectedBookingForReceipt.baseAmount.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span>Platform Fee & GST:</span>
+                  <span>Service fee & taxes (estimate):</span>
                   <span>₹{(selectedBookingForReceipt.serviceFee + selectedBookingForReceipt.taxes).toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between">
@@ -451,7 +436,7 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
                   <span>₹{selectedBookingForReceipt.securityDeposit.toLocaleString('en-IN')}</span>
                 </div>
                 <div className="flex justify-between border-t pt-2 font-bold text-sm text-slate-900 dark:text-white">
-                  <span>Total Amount Paid:</span>
+                  <span>Estimated total:</span>
                   <span className="text-indigo-600 dark:text-indigo-400">
                     ₹{selectedBookingForReceipt.totalAmount.toLocaleString('en-IN')}
                   </span>
@@ -461,16 +446,17 @@ export const CustomerDashboardPage: React.FC<{ initialTab?: string }> = ({ initi
 
             <button
               onClick={() => {
-                alert('Receipt downloaded to your desktop downloads folder.');
+                window.print();
                 setSelectedBookingForReceipt(null);
               }}
               className="w-full rounded-xl bg-indigo-600 py-2.5 text-xs font-semibold text-white hover:bg-indigo-700"
             >
-              Print / Save PDF Receipt
+              Print booking summary
             </button>
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 };

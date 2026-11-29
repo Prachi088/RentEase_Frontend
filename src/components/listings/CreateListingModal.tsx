@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   RentalCategory,
   ListerType,
@@ -6,6 +6,9 @@ import {
   ResidentialListing,
 } from '../../types';
 import { aiService } from '../../services/aiService';
+import { catalogService, CategoryOption, CityOption, LocalityOption } from '../../services/catalogService';
+import { listingService } from '../../services/listingService';
+import { ApiResponse } from '../../types';
 import { useAuth } from '../../store/authContext';
 import {
   X,
@@ -28,29 +31,15 @@ import {
 interface CreateListingModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onListingCreated: (listing: AnyListing) => void;
+  onListingCreated: (listing: AnyListing) => Promise<ApiResponse<AnyListing>>;
 }
 
 interface UploadedImage {
   url: string;
   isAiGenerated: boolean;
   label: string;
+  file?: File;
 }
-
-const LOCALITIES_BENGALURU = [
-  'Indiranagar',
-  'Koramangala',
-  'Whitefield',
-  'HSR Layout',
-  'MG Road',
-  'JP Nagar',
-  'Electronic City',
-  'Bellandur',
-  'Marathahalli',
-  'Hebbal',
-  'Jayanagar',
-  'Banashankari',
-];
 
 export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   isOpen,
@@ -69,30 +58,33 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   // Core Info
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [price, setPrice] = useState<number>(32000);
+  const [price, setPrice] = useState<number>(0);
   const [priceUnit, setPriceUnit] = useState('/month');
-  const [securityDeposit, setSecurityDeposit] = useState<number>(64000);
+  const [securityDeposit, setSecurityDeposit] = useState<number>(0);
 
   // Specifications (Residential / Commercial)
-  const [bedrooms, setBedrooms] = useState(2);
-  const [bathrooms, setBathrooms] = useState(2);
-  const [carpetAreaSqFt, setCarpetAreaSqFt] = useState(1250);
-  const [furnishing, setFurnishing] = useState<'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED'>('SEMI_FURNISHED');
-  const [maintenanceMonthly, setMaintenanceMonthly] = useState(2500);
+  // The first options in these selects are visibly selected by default, so
+  // keep state in sync with that displayed 1-bedroom / 1-bath selection.
+  const [bedrooms, setBedrooms] = useState(1);
+  const [bathrooms, setBathrooms] = useState(1);
+  const [carpetAreaSqFt, setCarpetAreaSqFt] = useState(0);
+  const [furnishing, setFurnishing] = useState<'FURNISHED' | 'SEMI_FURNISHED' | 'UNFURNISHED'>('UNFURNISHED');
+  const [maintenanceMonthly, setMaintenanceMonthly] = useState(0);
 
   // Vehicle specifics
-  const [vehicleBrand, setVehicleBrand] = useState('Hyundai');
-  const [vehicleModel, setVehicleModel] = useState('Creta SX');
-  const [vehicleYear, setVehicleYear] = useState(2023);
+  const [vehicleBrand, setVehicleBrand] = useState('');
+  const [vehicleModel, setVehicleModel] = useState('');
+  const [vehicleYear, setVehicleYear] = useState(0);
   const [vehicleTransmission, setVehicleTransmission] = useState<'AUTOMATIC' | 'MANUAL'>('AUTOMATIC');
+  const [vehicleFuelType, setVehicleFuelType] = useState('');
+  const [vehicleSeats, setVehicleSeats] = useState(0);
+  const [guestCapacity, setGuestCapacity] = useState(0);
+  const [indoorOutdoor, setIndoorOutdoor] = useState('');
+  const [parkingCapacity, setParkingCapacity] = useState(0);
+  const [roomsAvailable, setRoomsAvailable] = useState(0);
 
   // Amenities
-  const [amenities, setAmenities] = useState<string[]>([
-    'Power Backup',
-    '24/7 Gated Security',
-    'Covered Car Parking',
-    'Elevator',
-  ]);
+  const [amenities, setAmenities] = useState<string[]>([]);
 
   // Images with distinction between Real Owner Uploads vs AI Staging Concept
   const [images, setImages] = useState<UploadedImage[]>([]);
@@ -100,13 +92,19 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
   const [isUrlAiConcept, setIsUrlAiConcept] = useState(false);
 
   // Location & Map
-  const [city, setCity] = useState('Bengaluru');
-  const [locality, setLocality] = useState('Indiranagar');
+  const [city, setCity] = useState('');
+  const [locality, setLocality] = useState('');
+  const [cityOptions, setCityOptions] = useState<CityOption[]>([]);
+  const [localityOptions, setLocalityOptions] = useState<LocalityOption[]>([]);
+  const [localitiesLoading, setLocalitiesLoading] = useState(false);
+  const [categoryOptions, setCategoryOptions] = useState<CategoryOption[]>([]);
+  const [selectedCityId, setSelectedCityId] = useState('');
+  const [selectedLocalityId, setSelectedLocalityId] = useState('');
   const [streetAddress, setStreetAddress] = useState('');
   const [landmark, setLandmark] = useState('Near Metro Station');
-  const [pincode, setPincode] = useState('560038');
-  const [latitude, setLatitude] = useState(12.9783);
-  const [longitude, setLongitude] = useState(77.6408);
+  const [pincode, setPincode] = useState('');
+  const [latitude, setLatitude] = useState(0);
+  const [longitude, setLongitude] = useState(0);
 
   // Contact
   const [listerName, setListerName] = useState(user?.name || '');
@@ -114,8 +112,50 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
 
   // UI state
   const [isAiGenerating, setIsAiGenerating] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'details' | 'photos' | 'location'>('details');
+  const formScrollRef = useRef<HTMLFormElement>(null);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    Promise.all([catalogService.getCities(), catalogService.getCategories()]).then(([cities, categories]) => {
+      if (cities.success && cities.data) setCityOptions(cities.data);
+      if (categories.success && categories.data) {
+        setCategoryOptions(categories.data);
+        const initial = categories.data.find((item) => item.name === category);
+        if (initial?.subCategories.length && !initial.subCategories.some((sub) => sub.code === subType)) setSubType(initial.subCategories[0].code);
+      }
+    }).catch(() => setErrorMessage('Location and category data could not be loaded from RentEase.'));
+  }, [isOpen]);
+
+  useEffect(() => {
+    setLocalityOptions([]);
+    setSelectedLocalityId('');
+    setLocality('');
+    setPincode('');
+    if (!selectedCityId) {
+      setLocalitiesLoading(false);
+      return;
+    }
+    let active = true;
+    setLocalitiesLoading(true);
+    catalogService.getLocalities(selectedCityId).then((response) => {
+      if (!active) return;
+      if (response.success && response.data) setLocalityOptions(response.data);
+      else setErrorMessage(response.message || 'Localities could not be loaded.');
+    }).catch(() => {
+      if (active) setErrorMessage('Localities could not be loaded from RentEase.');
+    }).finally(() => {
+      if (active) setLocalitiesLoading(false);
+    });
+    return () => { active = false; };
+  }, [selectedCityId]);
+
+  useEffect(() => {
+    // Each tab has a different form height; don't preserve the previous tab's scroll offset.
+    formScrollRef.current?.scrollTo({ top: 0 });
+  }, [activeTab, isOpen]);
 
   if (!isOpen) return null;
 
@@ -134,6 +174,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
               url: event.target!.result as string,
               isAiGenerated: isAi,
               label: isAi ? 'AI Concept Staging' : file.name,
+              file,
             },
           ]);
         }
@@ -203,23 +244,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
     }
   };
 
-  // Click on mini-map to adjust coordinates
-  const handleMapClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    const rect = e.currentTarget.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
-
-    // Map normalization for Bengaluru range:
-    // Lat: 12.88 to 13.04 (top is max lat)
-    // Lng: 77.54 to 77.74 (left is min lng)
-    const newLat = 13.04 - (y / rect.height) * (13.04 - 12.88);
-    const newLng = 77.54 + (x / rect.width) * (77.74 - 77.54);
-
-    setLatitude(parseFloat(newLat.toFixed(5)));
-    setLongitude(parseFloat(newLng.toFixed(5)));
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
@@ -238,6 +263,48 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       setActiveTab('photos');
       return;
     }
+    if (!selectedCityId || !selectedLocalityId) {
+      setErrorMessage(!selectedCityId
+        ? 'Choose a city from the location catalogue.'
+        : localityOptions.length === 0 && !localitiesLoading
+          ? 'There are no localities for this city yet. Restart the backend after applying the latest location catalogue migration, or choose another city.'
+          : 'Choose a locality from the location catalogue.');
+      setActiveTab('location');
+      requestAnimationFrame(() => formScrollRef.current?.scrollTo({ top: 0, behavior: 'smooth' }));
+      return;
+    }
+    const categoryOption = categoryOptions.find((option) => option.name === category);
+    const subCategoryOption = categoryOption?.subCategories.find((option) => option.code === subType);
+    if (!categoryOption || !subCategoryOption) {
+      setErrorMessage('Choose a category and subcategory from the current catalog.');
+      setActiveTab('details');
+      return;
+    }
+    if (!(Number(price) > 0)) {
+      setErrorMessage('Enter a rental price greater than zero.');
+      setActiveTab('details');
+      return;
+    }
+    if (category === 'RESIDENTIAL' && (bedrooms < 1 || bathrooms < 1 || carpetAreaSqFt < 1)) {
+      setErrorMessage('Enter bedrooms, bathrooms, and carpet area for this property.');
+      setActiveTab('details');
+      return;
+    }
+    if (category === 'VEHICLE' && (!vehicleBrand.trim() || !vehicleModel.trim() || vehicleYear < 1900 || vehicleSeats < 1 || !vehicleFuelType)) {
+      setErrorMessage('Complete the vehicle brand, model, year, seats, and fuel type.');
+      setActiveTab('details');
+      return;
+    }
+    if (category === 'COMMERCIAL' && carpetAreaSqFt < 1) {
+      setErrorMessage('Enter the commercial carpet area.');
+      setActiveTab('details');
+      return;
+    }
+    if (category === 'EVENT' && (guestCapacity < 1 || !indoorOutdoor)) {
+      setErrorMessage('Enter venue capacity and indoor/outdoor format.');
+      setActiveTab('details');
+      return;
+    }
 
     const imageMetadata = images.map((img) => ({
       url: img.url,
@@ -245,13 +312,37 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       label: img.label,
     }));
 
-    const imageUrls = images.map((img) => img.url);
+    setIsSubmitting(true);
+    let imageUrls: string[];
+    try {
+      const uploaded = await Promise.all(images.map(async (image) => {
+        if (image.file) {
+          const response = await listingService.uploadListingImage(image.file);
+          if (!response.success || !response.data?.url) throw new Error(response.message || `Could not upload ${image.label}`);
+          return response.data.url;
+        }
+        if (!/^https:\/\//i.test(image.url)) throw new Error('Images must be uploaded or use a secure HTTPS image URL.');
+        return image.url;
+      }));
+      imageUrls = uploaded;
+    } catch (error) {
+      setIsSubmitting(false);
+      setErrorMessage(error instanceof Error ? error.message : 'One or more images could not be uploaded.');
+      setActiveTab('photos');
+      return;
+    }
 
     const basePayload: any = {
-      id: `list_${Date.now()}`,
       title: title.trim(),
       category,
       subType,
+      categoryId: categoryOption.id,
+      subCategoryId: subCategoryOption.id,
+      cityId: selectedCityId,
+      localityId: selectedLocalityId,
+      fullAddress: [streetAddress.trim(), locality, city, pincode].filter(Boolean).join(', '),
+      latitude,
+      longitude,
       listerId: user?.id || `usr_host_${Date.now()}`,
       listerName: listerName.trim() || user?.name || 'Verified Lister',
       listerType,
@@ -259,11 +350,11 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       price: Number(price),
       priceUnit,
       securityDeposit: Number(securityDeposit),
-      rating: 5.0,
+      rating: 0,
       reviewCount: 0,
-      isVerified: true,
-      status: 'ACTIVE',
-      featured: true,
+      isVerified: false,
+      status: 'PENDING_VERIFICATION',
+      featured: false,
       createdAt: new Date().toISOString().split('T')[0],
       images: imageUrls,
       imageMetadata,
@@ -281,6 +372,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
       },
     };
 
+    let submittedListing: AnyListing;
     if (category === 'RESIDENTIAL') {
       const resPayload: ResidentialListing = {
         ...basePayload,
@@ -290,14 +382,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         carpetAreaSqFt,
         furnishing,
         maintenanceMonthly,
-        isGatedSociety: true,
-        balconies: 1,
-        petFriendly: true,
-        floorNumber: 3,
-        totalFloors: 5,
-        facing: 'EAST',
+        isGatedSociety: undefined,
+        petFriendly: undefined,
       };
-      onListingCreated(resPayload);
+      submittedListing = resPayload;
     } else if (category === 'VEHICLE') {
       const vehPayload: any = {
         ...basePayload,
@@ -306,18 +394,27 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         model: vehicleModel,
         year: vehicleYear,
         transmission: vehicleTransmission,
-        fuelType: 'PETROL',
-        seats: 5,
-        kmIncludedDaily: 250,
-        extraKmCharge: 12,
-        doorstepDeliveryAvailable: true,
-        insuranceIncluded: true,
+        fuelType: vehicleFuelType,
+        seats: vehicleSeats,
       };
-      onListingCreated(vehPayload);
+      submittedListing = vehPayload;
     } else {
-      onListingCreated(basePayload);
+      submittedListing = {
+        ...basePayload,
+        guestCapacity,
+        indoorOutdoor,
+        parkingCapacity,
+        roomsAvailable,
+        carpetAreaSqFt,
+      } as AnyListing;
     }
 
+    const result = await onListingCreated(submittedListing);
+    setIsSubmitting(false);
+    if (!result.success || !result.data) {
+      setErrorMessage(result.message || 'The listing was not saved.');
+      return;
+    }
     onClose();
   };
 
@@ -393,7 +490,7 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="p-6 max-h-[72vh] overflow-y-auto">
+        <form ref={formScrollRef} onSubmit={handleSubmit} className="p-6 max-h-[72vh] overflow-y-auto">
           {/* TAB 1: DETAILS & PRICING */}
           {activeTab === 'details' && (
             <div className="space-y-5 text-xs">
@@ -403,29 +500,16 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   Rental Category
                 </label>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  {(['RESIDENTIAL', 'VEHICLE', 'COMMERCIAL', 'EVENT'] as RentalCategory[]).map((cat) => (
+                  {categoryOptions.map((option) => {
+                    const cat = option.name;
+                    return (
                     <button
-                      key={cat}
+                      key={option.id}
                       type="button"
                       onClick={() => {
                         setCategory(cat);
-                        if (cat === 'RESIDENTIAL') {
-                          setPriceUnit('/month');
-                          setPrice(32000);
-                          setSecurityDeposit(64000);
-                        } else if (cat === 'VEHICLE') {
-                          setPriceUnit('/day');
-                          setPrice(2800);
-                          setSecurityDeposit(5000);
-                        } else if (cat === 'COMMERCIAL') {
-                          setPriceUnit('/month');
-                          setPrice(65000);
-                          setSecurityDeposit(200000);
-                        } else {
-                          setPriceUnit('/event');
-                          setPrice(85000);
-                          setSecurityDeposit(30000);
-                        }
+                        setSubType(option.subCategories[0]?.code || '');
+                        setPriceUnit(cat === 'VEHICLE' ? '/day' : cat === 'EVENT' ? '/event' : '/month');
                       }}
                       className={`flex items-center justify-center gap-2 rounded-xl border p-2.5 font-semibold transition ${
                         category === cat
@@ -437,9 +521,9 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                       {cat === 'VEHICLE' && <Car className="h-4 w-4" />}
                       {cat === 'COMMERCIAL' && <Briefcase className="h-4 w-4" />}
                       {cat === 'EVENT' && <Sparkles className="h-4 w-4" />}
-                      <span>{cat}</span>
+                      <span>{option.displayLabel || cat}</span>
                     </button>
-                  ))}
+                  );})}
                 </div>
               </div>
 
@@ -454,35 +538,9 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                     onChange={(e) => setSubType(e.target.value)}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
                   >
-                    {category === 'RESIDENTIAL' && (
-                      <>
-                        <option value="FLAT">Apartment / High-rise Flat</option>
-                        <option value="VILLA">Independent House / Villa</option>
-                        <option value="PG">Verified PG / Coliving Room</option>
-                        <option value="STUDIO">Studio Room</option>
-                      </>
-                    )}
-                    {category === 'VEHICLE' && (
-                      <>
-                        <option value="CAR">Self-Drive Car (SUV / Sedan / Hatch)</option>
-                        <option value="BIKE">Motorcycle / Premium Cruiser</option>
-                        <option value="SCOOTER">Electric Scooter</option>
-                      </>
-                    )}
-                    {category === 'COMMERCIAL' && (
-                      <>
-                        <option value="OFFICE">Corporate Office Space</option>
-                        <option value="SHOP">High-Street Retail Shop</option>
-                        <option value="COWORKING">Dedicated Coworking Desks</option>
-                      </>
-                    )}
-                    {category === 'EVENT' && (
-                      <>
-                        <option value="BANQUET_HALL">AC Banquet Hall</option>
-                        <option value="MARRIAGE_GARDEN">Open Lawn / Marriage Garden</option>
-                        <option value="FARMHOUSE">Private Party Farmhouse</option>
-                      </>
-                    )}
+                    {categoryOptions.find((option) => option.name === category)?.subCategories.map((sub) => (
+                      <option key={sub.id} value={sub.code}>{sub.displayLabel}</option>
+                    ))}
                   </select>
                 </div>
 
@@ -621,6 +679,26 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                   </div>
                 </div>
               )}
+
+              {category === 'VEHICLE' && <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 rounded-2xl bg-slate-50/70 p-3.5 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                <label className="font-semibold">Brand<input required value={vehicleBrand} onChange={(e) => setVehicleBrand(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+                <label className="font-semibold">Model<input required value={vehicleModel} onChange={(e) => setVehicleModel(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+                <label className="font-semibold">Year<input required type="number" min="1900" max={new Date().getFullYear() + 1} value={vehicleYear || ''} onChange={(e) => setVehicleYear(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+                <label className="font-semibold">Transmission<select value={vehicleTransmission} onChange={(e) => setVehicleTransmission(e.target.value as 'AUTOMATIC' | 'MANUAL')} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800"><option value="AUTOMATIC">Automatic</option><option value="MANUAL">Manual</option></select></label>
+                <label className="font-semibold">Fuel type<select required value={vehicleFuelType} onChange={(e) => setVehicleFuelType(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800"><option value="">Choose fuel type</option><option value="PETROL">Petrol</option><option value="DIESEL">Diesel</option><option value="ELECTRIC">Electric</option><option value="HYBRID">Hybrid</option></select></label>
+                <label className="font-semibold">Seats<input required type="number" min="1" value={vehicleSeats || ''} onChange={(e) => setVehicleSeats(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+              </div>}
+
+              {category === 'COMMERCIAL' && <div className="max-w-sm rounded-2xl bg-slate-50/70 p-3.5 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                <label className="font-semibold">Carpet Area (sq.ft)<input required type="number" min="1" value={carpetAreaSqFt || ''} onChange={(e) => setCarpetAreaSqFt(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+              </div>}
+
+              {category === 'EVENT' && <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 rounded-2xl bg-slate-50/70 p-3.5 dark:bg-slate-800/40 border border-slate-200/60 dark:border-slate-700/60">
+                <label className="font-semibold">Guest Capacity<input required type="number" min="1" value={guestCapacity || ''} onChange={(e) => setGuestCapacity(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+                <label className="font-semibold">Indoor / Outdoor<select required value={indoorOutdoor} onChange={(e) => setIndoorOutdoor(e.target.value)} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800"><option value="">Choose format</option><option value="INDOOR">Indoor</option><option value="OUTDOOR">Outdoor</option><option value="BOTH">Both</option></select></label>
+                <label className="font-semibold">Parking Capacity<input type="number" min="0" value={parkingCapacity || ''} onChange={(e) => setParkingCapacity(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+                <label className="font-semibold">Rooms Available<input type="number" min="0" value={roomsAvailable || ''} onChange={(e) => setRoomsAvailable(Number(e.target.value))} className="mt-1 w-full rounded-lg border bg-white p-2 dark:bg-slate-800" /></label>
+              </div>}
 
               {/* Description */}
               <div>
@@ -854,14 +932,17 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                     City
                   </label>
                   <select
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
+                    required
+                    value={selectedCityId}
+                    onChange={(e) => {
+                      const selected = cityOptions.find((option) => option.id === e.target.value);
+                      setSelectedCityId(e.target.value);
+                      setCity(selected?.name || '');
+                    }}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium"
                   >
-                    <option value="Bengaluru">Bengaluru (Active Launch Hub)</option>
-                    <option value="Mumbai">Mumbai</option>
-                    <option value="Delhi NCR">Delhi NCR</option>
-                    <option value="Hyderabad">Hyderabad</option>
+                    <option value="">Choose a city</option>
+                    {cityOptions.map((option) => <option key={option.id} value={option.id}>{option.name}, {option.state}</option>)}
                   </select>
                 </div>
 
@@ -870,15 +951,21 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                     Locality / Micro-Market
                   </label>
                   <select
-                    value={locality}
-                    onChange={(e) => setLocality(e.target.value)}
+                    required
+                    value={selectedLocalityId}
+                    disabled={!selectedCityId || localitiesLoading || localityOptions.length === 0}
+                    onChange={(e) => {
+                      const selected = localityOptions.find((option) => option.id === e.target.value);
+                      setSelectedLocalityId(e.target.value);
+                      setLocality(selected?.name || '');
+                      setPincode(selected?.pincode || '');
+                      setLatitude(selected?.latitude || 0);
+                      setLongitude(selected?.longitude || 0);
+                    }}
                     className="mt-1 w-full rounded-xl border border-slate-200 bg-slate-50 p-2.5 dark:border-slate-700 dark:bg-slate-800 dark:text-white font-medium"
                   >
-                    {LOCALITIES_BENGALURU.map((loc) => (
-                      <option key={loc} value={loc}>
-                        {loc}
-                      </option>
-                    ))}
+                    <option value="">{localitiesLoading ? 'Loading localities…' : localityOptions.length ? 'Choose a locality' : selectedCityId ? 'No localities available' : 'Choose a city first'}</option>
+                    {localityOptions.map((option) => <option key={option.id} value={option.id}>{option.name}{option.pincode ? ` · ${option.pincode}` : ''}</option>)}
                   </select>
                 </div>
               </div>
@@ -926,50 +1013,15 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                 />
               </div>
 
-              {/* Interactive Coordinates Map Picker */}
+              {/* Map integration is being added in the next phase. */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block font-bold text-slate-700 dark:text-slate-300">
-                    Interactive Map Pin Placement
+                    Location coordinates
                   </label>
-                  <span className="text-[11px] text-indigo-600 dark:text-indigo-400 font-medium">
-                    Click anywhere on the map to place the location pin
+                  <span className="text-[11px] text-slate-500">
+                    Prefilled from the selected locality when available
                   </span>
-                </div>
-
-                <div
-                  onClick={handleMapClick}
-                  className="relative h-48 w-full cursor-crosshair overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-inner dark:border-slate-700 dark:bg-slate-800"
-                >
-                  {/* Grid pattern */}
-                  <div className="absolute inset-0 opacity-30">
-                    <svg width="100%" height="100%">
-                      <defs>
-                        <pattern id="modalMapGrid" width="40" height="40" patternUnits="userSpaceOnUse">
-                          <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#94a3b8" strokeWidth="0.5" />
-                        </pattern>
-                      </defs>
-                      <rect width="100%" height="100%" fill="url(#modalMapGrid)" />
-                    </svg>
-                  </div>
-
-                  {/* Pin based on coordinates */}
-                  <div
-                    style={{
-                      top: `${Math.max(10, Math.min(85, ((13.04 - latitude) / (13.04 - 12.88)) * 100))}%`,
-                      left: `${Math.max(10, Math.min(85, ((longitude - 77.54) / (77.74 - 77.54)) * 100))}%`,
-                    }}
-                    className="absolute -translate-x-1/2 -translate-y-full z-10 transition-all duration-150"
-                  >
-                    <div className="flex items-center gap-1 rounded-full bg-indigo-600 px-2.5 py-1 text-[11px] font-bold text-white shadow-xl ring-2 ring-white">
-                      <MapPin className="h-3.5 w-3.5" />
-                      <span>{locality} Pin</span>
-                    </div>
-                  </div>
-
-                  <div className="absolute bottom-2 left-2 rounded-lg bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-700 backdrop-blur-xs dark:bg-slate-900/90 dark:text-slate-300">
-                    Bengaluru Area Map • Lat: {latitude}, Lng: {longitude}
-                  </div>
                 </div>
 
                 {/* Coordinate Inputs */}
@@ -1044,10 +1096,10 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
                 </button>
                 <button
                   type="submit"
+                  disabled={isSubmitting}
                   className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-3 font-bold text-white shadow-lg shadow-indigo-600/25 hover:bg-indigo-700 transition active:scale-98"
                 >
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Publish Property Live to Marketplace</span>
+                  {isSubmitting ? <span>Saving listing…</span> : <><CheckCircle2 className="h-4 w-4" /><span>Submit listing for verification</span></>}
                 </button>
               </div>
             </div>

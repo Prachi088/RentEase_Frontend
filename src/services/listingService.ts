@@ -1,204 +1,150 @@
 import { AnyListing, ApiResponse, SearchFiltersState, ListingStatus } from '../types';
-import { OfflineStorage } from './offlineStorage';
 import { apiClient } from './api/apiClient';
+import { API_BASE_URL } from '../constants';
+
+type ListingSummary = {
+  id: string; title: string; category: string; subCategory?: string;
+  providerId?: string; providerName?: string;
+  price: number; pricingUnit?: string; securityDeposit?: number; ownerType?: string;
+  verified?: boolean; locality?: string; city?: string; maskedAddress?: string;
+  status?: ListingStatus;
+  rating?: number | null; reviewCount?: number | null; featured?: boolean;
+  coverImage?: string | null; keyFeatures?: string[];
+};
+type ListingPage = { content: ListingSummary[]; page: number; size: number; totalElements: number; totalPages: number };
+type UploadedImage = { url: string };
+
+function resolveImageUrl(url?: string | null): string {
+  if (!url) return '';
+  try { return new URL(url, API_BASE_URL).toString(); }
+  catch { return url; }
+}
+
+function toListing(dto: ListingSummary): AnyListing {
+  const category = (['RESIDENTIAL', 'VEHICLE', 'COMMERCIAL', 'EVENT'].includes(dto.category)
+    ? dto.category : 'RESIDENTIAL') as AnyListing['category'];
+  const base = {
+    id: dto.id, title: dto.title, description: '', category,
+    listerType: dto.ownerType === 'BROKER' ? 'BROKER' as const : 'OWNER' as const,
+    listerId: dto.providerId || '', listerName: dto.providerName || '', listerRating: 0, listerVerified: !!dto.verified,
+    location: { city: dto.city || '', locality: dto.locality || '', pincode: '', maskedAddress: dto.maskedAddress || '', coordinates: { lat: 0, lng: 0 } },
+    price: Number(dto.price) || 0, priceUnit: (dto.pricingUnit || '/month') as AnyListing['priceUnit'],
+    securityDeposit: Number(dto.securityDeposit) || 0, images: dto.coverImage ? [resolveImageUrl(dto.coverImage)] : [],
+    status: (dto.status || 'ACTIVE') as ListingStatus, isVerified: !!dto.verified, rating: Number(dto.rating) || 0,
+    reviewCount: Number(dto.reviewCount) || 0, featured: !!dto.featured, createdAt: '',
+  };
+  const subtype = (dto.subCategory || '') as string;
+  if (category === 'VEHICLE') return { ...base, category, subType: subtype as 'CAR' | 'BIKE' | 'SCOOTER', brand: '', model: '', year: 0, transmission: 'MANUAL', fuelType: 'PETROL', seats: 0, deliveryAvailable: false, documentsVerified: false, features: dto.keyFeatures || [] } as AnyListing;
+  if (category === 'EVENT') return { ...base, category, subType: subtype as 'MARRIAGE_GARDEN', guestCapacityMin: 0, guestCapacityMax: 0, venueType: 'BOTH', roomsAvailable: 0, parkingCapacityCars: 0, amenities: dto.keyFeatures || [] } as AnyListing;
+  if (category === 'COMMERCIAL') return { ...base, category, subType: subtype as 'SHOP', carpetAreaSqFt: 0, parkingSpots: 0, amenities: dto.keyFeatures || [] } as AnyListing;
+  return { ...base, category, subType: subtype as 'FLAT', bedrooms: 0, bathrooms: 0, furnishing: 'UNFURNISHED', carpetAreaSqFt: 0, amenities: dto.keyFeatures || [], availableFrom: '' } as AnyListing;
+}
+
+function failure<T>(error: unknown): ApiResponse<T> {
+  return { success: false, message: error instanceof Error ? error.message : 'Unable to reach the RentEase service.', data: null as T };
+}
 
 export const listingService = {
-  // Get all listings with optional multi-filter query
+  async uploadListingImage(file: File): Promise<ApiResponse<UploadedImage>> {
+    const form = new FormData();
+    form.append('file', file);
+    try { return await apiClient.postForm<UploadedImage>('/v1/provider/uploads/images', form); }
+    catch (error) { return failure(error); }
+  },
   async getListings(filters?: Partial<SearchFiltersState>): Promise<ApiResponse<AnyListing[]>> {
-    // Attempt REST endpoint if backend is configured
+    const f = filters || {};
+    const params: Record<string, string | number | boolean> = { page: 0, size: 50 };
+    if (f.category && f.category !== 'ALL') params.category = f.category;
+    const subCategory = f.resType && f.resType !== 'ALL' ? f.resType : f.vehType && f.vehType !== 'ALL' ? f.vehType : undefined;
+    if (subCategory) params.subCategory = subCategory;
+    if (f.city) params.city = f.city;
+    if (f.locality && f.locality !== 'ALL') params.locality = f.locality;
+    if (f.minPrice !== undefined) params.minPrice = f.minPrice;
+    if (f.maxPrice !== undefined) params.maxPrice = f.maxPrice;
+    if (f.listerType && f.listerType !== 'ALL') params.ownerType = f.listerType === 'OWNER' ? 'DIRECT_OWNER' : 'BROKER';
+    if (f.verifiedOnly) params.verifiedOnly = true;
+    if (f.keyword || f.searchQuery) params.keyword = f.keyword || f.searchQuery || '';
+    const sort = f.sortBy === 'price_asc' ? 'price' : 'createdAt';
+    params.sortBy = sort;
+    params.sortDir = f.sortBy === 'price_desc' ? 'desc' : f.sortBy === 'price_asc' ? 'asc' : 'desc';
     try {
-      const response = await apiClient.get<AnyListing[]>('/listings', filters as Record<string, string | number | boolean>);
-      if (response.success && response.data && response.data.length > 0) {
-        return response;
-      }
-    } catch {
-      // Backend not running, use offline cached dataset
-    }
-
-    // Offline / Mock fallback filter engine
-    let results = OfflineStorage.getCachedListings();
-
-    if (filters) {
-      if (filters.city) {
-        results = results.filter(
-          (item) => item.location.city.toLowerCase() === filters.city!.toLowerCase()
-        );
-      }
-
-      if (filters.category && filters.category !== 'ALL') {
-        results = results.filter((item) => item.category === filters.category);
-      }
-
-      if (filters.locality && filters.locality !== 'ALL') {
-        results = results.filter((item) =>
-          item.location.locality.toLowerCase().includes(filters.locality!.toLowerCase())
-        );
-      }
-
-      if (filters.keyword) {
-        const kw = filters.keyword.toLowerCase();
-        results = results.filter(
-          (item) =>
-            item.title.toLowerCase().includes(kw) ||
-            item.description.toLowerCase().includes(kw) ||
-            item.location.locality.toLowerCase().includes(kw)
-        );
-      }
-
-      if (filters.minPrice !== undefined) {
-        results = results.filter((item) => item.price >= filters.minPrice!);
-      }
-      if (filters.maxPrice !== undefined) {
-        results = results.filter((item) => item.price <= filters.maxPrice!);
-      }
-
-      if (filters.listerType && filters.listerType !== 'ALL') {
-        results = results.filter((item) => item.listerType === filters.listerType);
-      }
-
-      if (filters.verifiedOnly) {
-        results = results.filter((item) => item.isVerified);
-      }
-
-      if (filters.minRating) {
-        results = results.filter((item) => item.rating >= filters.minRating!);
-      }
-
-      // Residential Sub-Filters
-      if (filters.category === 'RESIDENTIAL' && filters.resType && filters.resType !== 'ALL') {
-        results = results.filter(
-          (item) => item.category === 'RESIDENTIAL' && item.subType === filters.resType
-        );
-      }
-      if (filters.bedrooms && filters.bedrooms !== 'ANY') {
-        results = results.filter(
-          (item) => item.category === 'RESIDENTIAL' && item.bedrooms >= Number(filters.bedrooms)
-        );
-      }
-
-      // Vehicle Sub-Filters
-      if (filters.category === 'VEHICLE' && filters.vehType && filters.vehType !== 'ALL') {
-        results = results.filter(
-          (item) => item.category === 'VEHICLE' && item.subType === filters.vehType
-        );
-      }
-      if (filters.transmission && filters.transmission !== 'ANY') {
-        results = results.filter(
-          (item) => item.category === 'VEHICLE' && item.transmission === filters.transmission
-        );
-      }
-
-      // Sorting
-      if (filters.sortBy) {
-        switch (filters.sortBy) {
-          case 'price_asc':
-            results.sort((a, b) => a.price - b.price);
-            break;
-          case 'price_desc':
-            results.sort((a, b) => b.price - a.price);
-            break;
-          case 'rating_desc':
-            results.sort((a, b) => b.rating - a.rating);
-            break;
-          case 'newest':
-            results.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
-            break;
-          default:
-            // Relevance: verified & featured first
-            results.sort((a, b) => (b.featured ? 1 : 0) - (a.featured ? 1 : 0));
-            break;
-        }
-      }
-    }
-
-    return {
-      success: true,
-      message: 'Listings fetched successfully',
-      data: results,
-      pagination: {
-        page: 1,
-        pageSize: results.length,
-        totalElements: results.length,
-        totalPages: 1,
-      },
-    };
+      const response = await apiClient.get<ListingPage>('/v1/listings', params);
+      const page = response.data as unknown as ListingPage;
+      return { ...response, data: Array.isArray(page?.content) ? page.content.map(toListing) : [] };
+    } catch (error) { return failure(error); }
   },
 
   async getListingById(id: string): Promise<ApiResponse<AnyListing | null>> {
     try {
-      const response = await apiClient.get<AnyListing>(`/listings/${id}`);
-      if (response.success && response.data) return response;
-    } catch {
-      // Fallback
-    }
+      const response = await apiClient.get<ListingSummary>(`/v1/listings/${encodeURIComponent(id)}`);
+      return { ...response, data: response.data ? toListing(response.data) : null };
+    } catch (error) { return failure(error); }
+  },
 
-    const cached = OfflineStorage.getCachedListings();
-    const found = cached.find((item) => item.id === id) || null;
+  async getProviderListings(): Promise<ApiResponse<AnyListing[]>> {
+    try {
+      const response = await apiClient.get<ListingPage>('/v1/provider/listings', { page: 0, size: 100 });
+      const page = response.data as unknown as ListingPage;
+      return { ...response, data: Array.isArray(page?.content) ? page.content.map(toListing) : [] };
+    } catch (error) { return failure(error); }
+  },
 
-    if (found) {
-      OfflineStorage.addRecentlyViewed(found.id);
-      return {
-        success: true,
-        message: 'Listing retrieved',
-        data: found,
-      };
-    }
+  async getPendingAdminListings(): Promise<ApiResponse<AnyListing[]>> {
+    try {
+      const response = await apiClient.get<ListingPage>('/v1/admin/listings/pending', { page: 0, size: 100 });
+      const page = response.data as unknown as ListingPage;
+      return { ...response, data: Array.isArray(page?.content) ? page.content.map(toListing) : [] };
+    } catch (error) { return failure(error); }
+  },
 
-    return {
-      success: false,
-      message: 'Listing not found',
-      data: null,
-    };
+  async reviewAdminListing(id: string, approved: boolean): Promise<ApiResponse<null>> {
+    try { return await apiClient.post<null>(`/v1/admin/listings/${encodeURIComponent(id)}/review`, { approved }); }
+    catch (error) { return failure(error); }
   },
 
   async createListing(listingData: Partial<AnyListing>): Promise<ApiResponse<AnyListing>> {
     try {
-      const response = await apiClient.post<AnyListing>('/listings', listingData);
-      if (response.success && response.data) {
-        OfflineStorage.saveListing(response.data);
-        return response;
-      }
-    } catch {
-      // Fallback
-    }
-
-    const newListing = {
-      ...listingData,
-      id: `list_${Date.now()}`,
-      status: 'PENDING_VERIFICATION',
-      isVerified: false,
-      rating: 5.0,
-      reviewCount: 0,
-      createdAt: new Date().toISOString().split('T')[0],
-    } as AnyListing;
-
-    OfflineStorage.saveListing(newListing);
-
-    return {
-      success: true,
-      message: 'Listing submitted for verification',
-      data: newListing,
-    };
+      const payload = listingData as AnyListing & Record<string, any>;
+      const category = listingData.category;
+      const createRequest: Record<string, unknown> = {
+        title: listingData.title,
+        description: listingData.description,
+        categoryId: payload.categoryId,
+        subCategoryId: payload.subCategoryId,
+        cityId: payload.cityId,
+        localityId: payload.localityId,
+        maskedAddress: listingData.location?.maskedAddress,
+        fullAddress: payload.fullAddress,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        price: listingData.price,
+        pricingUnit: listingData.priceUnit,
+        securityDeposit: listingData.securityDeposit,
+        ownerType: listingData.listerType === 'BROKER' ? 'BROKER' : 'DIRECT_OWNER',
+        images: listingData.images || [],
+      };
+      if (category === 'RESIDENTIAL') Object.assign(createRequest, { bedrooms: payload.bedrooms, bathrooms: payload.bathrooms, carpetAreaSqFt: payload.carpetAreaSqFt, furnishingType: payload.furnishing, maintenanceMonthly: payload.maintenanceMonthly });
+      if (category === 'VEHICLE') Object.assign(createRequest, { brand: payload.brand, model: payload.model, year: payload.year, transmission: payload.transmission, fuelType: payload.fuelType, seats: payload.seats });
+      if (category === 'COMMERCIAL') Object.assign(createRequest, { carpetAreaSqFt: payload.carpetAreaSqFt });
+      if (category === 'EVENT') Object.assign(createRequest, { guestCapacity: payload.guestCapacity, indoorOutdoor: payload.indoorOutdoor, parkingCapacity: payload.parkingCapacity, roomsAvailable: payload.roomsAvailable });
+      const response = await apiClient.post<ListingSummary>('/v1/listings', createRequest);
+      return { ...response, data: response.data ? toListing(response.data) : null as unknown as AnyListing };
+    } catch (error) { return failure(error); }
   },
 
   async getFeaturedListings(): Promise<ApiResponse<AnyListing[]>> {
-    const res = await this.getListings();
-    const featured = res.data.filter((item) => item.featured).slice(0, 6);
-    return {
-      success: true,
-      message: 'Featured listings retrieved',
-      data: featured,
-    };
+    try {
+      const response = await apiClient.get<ListingSummary[]>('/v1/listings/featured');
+      return { ...response, data: (response.data || []).map(toListing) };
+    } catch (error) { return failure(error); }
   },
 
-  async updateListingStatus(id: string, status: ListingStatus): Promise<ApiResponse<AnyListing | null>> {
-    const cached = OfflineStorage.getCachedListings();
-    const item = cached.find((l) => l.id === id);
-    if (item) {
-      item.status = status;
-      OfflineStorage.saveListing(item);
-      return { success: true, message: 'Status updated', data: item };
-    }
-    return { success: false, message: 'Listing not found', data: null };
+  async archiveListing(id: string): Promise<ApiResponse<null>> {
+    try { return await apiClient.delete<null>(`/v1/provider/listings/${encodeURIComponent(id)}`); }
+    catch (error) { return failure(error); }
+  },
+
+  async updateListingStatus(_id: string, _status: ListingStatus): Promise<ApiResponse<AnyListing | null>> {
+    return { success: false, message: 'Listing status management is not available from the backend yet.', data: null };
   },
 };

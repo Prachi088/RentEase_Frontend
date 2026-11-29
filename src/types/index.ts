@@ -15,7 +15,8 @@ export type ListingStatus =
   | 'ACTIVE' 
   | 'REJECTED' 
   | 'SUSPENDED' 
-  | 'TEMPORARILY_UNAVAILABLE';
+  | 'TEMPORARILY_UNAVAILABLE'
+  | 'ARCHIVED';
 
 export type BookingStatus =
   | 'REQUESTED'
@@ -24,6 +25,7 @@ export type BookingStatus =
   | 'ACTIVE'
   | 'COMPLETED'
   | 'CANCELLED'
+  | 'REJECTED'
   | 'REFUND_PENDING'
   | 'REFUNDED'
   | 'DISPUTED';

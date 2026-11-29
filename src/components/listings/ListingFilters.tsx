@@ -1,7 +1,7 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { SearchFiltersState, RentalCategory, ListerType } from '../../types';
 import { Filter, RotateCcw, Check, User, Briefcase } from 'lucide-react';
-import { CITIES_DATA } from '../../constants';
+import { catalogService, CityOption, LocalityOption } from '../../services/catalogService';
 
 interface ListingFiltersProps {
   filters: SearchFiltersState;
@@ -10,7 +10,14 @@ interface ListingFiltersProps {
 }
 
 export const ListingFilters: React.FC<ListingFiltersProps> = ({ filters, onChange, onReset }) => {
-  const activeCityData = CITIES_DATA.find((c) => c.name.toLowerCase() === filters.city.toLowerCase()) || CITIES_DATA[0];
+  const [cities, setCities] = useState<CityOption[]>([]);
+  const [localities, setLocalities] = useState<LocalityOption[]>([]);
+  useEffect(() => { catalogService.getCities().then((res) => { if (res.success && res.data) setCities(res.data); }); }, []);
+  useEffect(() => {
+    const city = cities.find((item) => item.name.toLowerCase() === (filters.city || '').toLowerCase());
+    if (!city) { setLocalities([]); return; }
+    catalogService.getLocalities(city.id).then((res) => setLocalities(res.success && res.data ? res.data : []));
+  }, [cities, filters.city]);
 
   const update = (partial: Partial<SearchFiltersState>) => {
     onChange({ ...filters, ...partial });
@@ -61,20 +68,21 @@ export const ListingFilters: React.FC<ListingFiltersProps> = ({ filters, onChang
         </div>
       </div>
 
-      {/* Locality Selector */}
+      {/* Nationwide location filters from the API catalog */}
       <div>
-        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-          Locality ({filters.city})
-        </label>
+        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">City or state</label>
+        <input list="filter-city-options" value={filters.city || ''} onChange={(e) => update({ city: e.target.value, locality: undefined })} placeholder="Any city" className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200" />
+        <datalist id="filter-city-options">{cities.map((city) => <option key={city.id} value={city.name}>{city.state}, {city.country}</option>)}</datalist>
+        <label className="mt-4 block text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Locality</label>
         <select
           value={filters.locality || 'ALL'}
           onChange={(e) => update({ locality: e.target.value === 'ALL' ? undefined : e.target.value })}
           className="mt-2 w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-medium text-slate-800 focus:border-indigo-500 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
         >
           <option value="ALL">All Localities</option>
-          {activeCityData.localities.map((loc) => (
-            <option key={loc} value={loc}>
-              {loc}
+          {localities.map((loc) => (
+            <option key={loc.id} value={loc.name}>
+              {loc.name}{loc.pincode ? ` · ${loc.pincode}` : ''}
             </option>
           ))}
         </select>

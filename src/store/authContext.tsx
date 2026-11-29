@@ -5,6 +5,7 @@ import { authService } from '../services/authService';
 interface AuthContextType {
   user: User | null;
   isAuthenticated: boolean;
+  isRestoring: boolean;
   login: (email: string, pass: string) => Promise<{ success: boolean; message?: string }>;
   register: (name: string, email: string, phone: string, pass: string, role: PlatformRole) => Promise<{ success: boolean; message?: string }>;
   logout: () => void;
@@ -13,12 +14,15 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(() => authService.getCurrentUser());
+  const [user, setUser] = useState<User | null>(null);
+  const [isRestoring, setIsRestoring] = useState(true);
 
   useEffect(() => {
-    // Preserve login state on page refresh
-    const current = authService.getCurrentUser();
-    setUser(current);
+    let active = true;
+    authService.restoreSession().then((current) => {
+      if (active) { setUser(current); setIsRestoring(false); }
+    });
+    return () => { active = false; };
   }, []);
 
   const login = async (email: string, pass: string): Promise<{ success: boolean; message?: string }> => {
@@ -38,10 +42,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     role: PlatformRole
   ): Promise<{ success: boolean; message?: string }> => {
     const res = await authService.register(name, email, phone, pass, role);
-    if (res.success && res.data) {
-      setUser(res.data.user);
-      return { success: true, message: res.message };
-    }
+    if (res.success) return { success: true, message: res.message };
     return { success: false, message: res.message || 'Registration failed' };
   };
 
@@ -55,6 +56,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         isAuthenticated: !!user,
+        isRestoring,
         login,
         register,
         logout,

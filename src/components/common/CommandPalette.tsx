@@ -38,7 +38,7 @@ export const CommandPalette: React.FC<{ isOpen?: boolean; onClose?: () => void }
     {
       id: 'search-residential',
       title: 'Find Homes & Apartments',
-      subtitle: 'Browse 3BHK, 2BHK, Villas, and PGs in Bengaluru',
+      subtitle: 'Search homes, vehicles, workspaces and venues',
       icon: Home,
       category: 'Explore',
       action: () => {
